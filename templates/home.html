@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block content %}
+  {% if not profile.is_open %}
+    <section class="card closed">
+      <h1>提问箱暂时关闭</h1>
+      <p>你仍然可以浏览下方的公开问题和回答。</p>
+    </section>
+  {% endif %}
+  {% include "parts/feed.html" with can_ask=profile.is_open %}
+{% endblock %}

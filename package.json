@@ -1,0 +1,24 @@
+{
+  "name": "askme",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node frontend/build.mjs",
+    "test": "node --test frontend/*.test.js",
+    "e2e": "playwright test --config config/playwright.config.js",
+    "format": "prettier --write frontend e2e/*.js config/*.js",
+    "lint": "prettier --check frontend e2e/*.js config/*.js"
+  },
+  "dependencies": {
+    "@mdit/plugin-katex": "^0.23.0",
+    "highlight.js": "^11.11.1",
+    "htmx.org": "^2.0.7",
+    "katex": "^0.16.27",
+    "markdown-it": "^14.1.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "esbuild": "^0.27.2",
+    "prettier": "^3.7.4"
+  }
+}

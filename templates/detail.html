@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}匿名提问 · {{ profile.name }}{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'home' %}">← 返回提问箱</a>
+  {% include "parts/question.html" with single=True %}
+  {% if profile.is_open %}
+    <a href="{% url 'new' %}">我也要提问 →</a>
+  {% endif %}
+{% endblock %}

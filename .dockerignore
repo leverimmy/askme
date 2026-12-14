@@ -1,0 +1,15 @@
+*
+!pyproject.toml
+!uv.lock
+!package*.json
+!frontend/
+!manage.py
+!templates/
+!static/art/
+!box/
+!config/
+**/__pycache__/
+**/*.pyc
+config/.env
+box/tests/
+config/playwright.config.js

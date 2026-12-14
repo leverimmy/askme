@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+
+{% block title %}登录{% endblock %}
+{% block sidebar %}{% endblock %}
+{% block content %}
+  <form method="post" class="card account login">
+    {% csrf_token %}
+    <h1>登录</h1>
+    {% if limited %}<p class="error" role="alert">登录尝试过于频繁，请在 10 分钟后再试。</p>{% endif %}
+    {{ form.as_div }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button type="submit" class="primary">登录</button>
+  </form>
+{% endblock %}

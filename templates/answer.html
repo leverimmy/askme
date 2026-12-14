@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block title %}回答问题{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'inbox' %}">← 收件箱</a>
+  {% include "parts/question.html" with editing=True %}
+  {% include "parts/editor.html" with field=form.answer label="你的回答" placeholder="写下你的回答…" submit="发布回答" %}
+{% endblock %}

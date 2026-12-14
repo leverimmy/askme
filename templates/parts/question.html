@@ -1,0 +1,40 @@
+<article class="card question">
+  <header class="row">
+    <b>匿名访客</b>
+    <time datetime="{{ question.created_at|date:'c' }}">{{ question.created_at|date:"Y-m-d H:i" }}</time>
+    {% if question.hidden %}<span class="badge">已隐藏</span>
+    {% elif not question.answered_at %}<span class="badge">待回答</span>{% endif %}
+  </header>
+  <div class="markdown" data-markdown>{{ question.body }}</div>
+  {% if question.answered_at and not editing %}
+    <section class="reply">
+      <header class="row">
+        <img class="avatar" src="{{ avatar_url }}" alt="">
+        <b>{{ profile.name }}</b>
+        <time datetime="{{ question.answered_at|date:'c' }}">{{ question.answered_at|date:"Y-m-d H:i" }}</time>
+      </header>
+      <div class="markdown" data-markdown>{{ question.answer }}</div>
+    </section>
+  {% endif %}
+  {% if not editing %}
+    <footer class="row">
+      {% if not question.hidden %}
+        {% if not single %}<a href="{{ question.get_absolute_url }}">详情 →</a>{% endif %}
+        <button data-copy="{{ question.get_absolute_url }}">复制链接</button>
+      {% endif %}
+      {% if user.is_authenticated %}
+        <form method="post" class="moderation">
+          {% csrf_token %}
+          {% if question.hidden %}
+            <button formaction="{% url 'moderate' question.pk 'restore' %}">恢复公开</button>
+          {% else %}
+            <a href="{% url 'answer' question.pk %}">{% if question.answered_at %}编辑回答{% else %}回答{% endif %}</a>
+            <button formaction="{% url 'moderate' question.pk 'hide' %}">隐藏</button>
+          {% endif %}
+          <button class="danger" formaction="{% url 'moderate' question.pk 'delete' %}"
+                  data-confirm="永久删除这个问题和回答？删除后无法恢复。">删除</button>
+        </form>
+      {% endif %}
+    </footer>
+  {% endif %}
+</article>

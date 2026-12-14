@@ -1,0 +1,58 @@
+{% load static %}
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"allowEval":false,"allowScriptTags":false,"includeIndicatorStyles":false,"historyCacheSize":0}'>
+  <title>{% block title %}{{ profile.name }} 的提问箱{% endblock %} · AskMe</title>
+  <link rel="icon" href="{{ avatar_url }}">
+  <link rel="stylesheet" href="{% static 'dist/site.css' %}">
+  <script src="{% static 'dist/site.js' %}" defer></script>
+</head>
+<body hx-history="false">
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="site-title" href="{% url 'home' %}">{{ profile.name }} 的提问箱</a>
+      <nav aria-label="主导航">
+        <a href="{% url 'home' %}">首页</a>
+        {% if blog_url %}<a href="{{ blog_url }}">博客</a>{% endif %}
+        <button data-copy="{% url 'home' %}">分享主页</button>
+        {% if user.is_authenticated %}
+          <a href="{% url 'inbox' %}">收件箱</a>
+          <a href="{% url 'settings' %}">设置</a>
+        {% else %}
+          <a href="{% url 'login' %}">登录</a>
+        {% endif %}
+      </nav>
+    </div>
+  </header>
+
+  <main class="site-main">
+    {% block sidebar %}
+      <aside class="sidebar">
+        <div class="hero">
+          <img class="avatar" src="{{ avatar_url }}" alt="">
+          <h2>{{ profile.name }}</h2>
+          <p>{{ profile.bio }}</p>
+        </div>
+        <h2>提问须知</h2>
+        <ol>
+          <li>无需登录，提问时不显示身份。</li>
+          <li>问题会立即公开，请勿透露隐私。</li>
+          <li>支持 Markdown 和 LaTeX 公式。</li>
+        </ol>
+      </aside>
+    {% endblock %}
+    <div class="content">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    © {% now "Y" %} <a href="{{ blog_url|default:'/' }}">{{ profile.name }}</a>
+    · Powered by <a href="{% url 'home' %}">AskMe</a>
+  </footer>
+  <div class="toast" data-toast role="status">{% for message in messages %}{{ message }}{% endfor %}</div>
+</body>
+</html>

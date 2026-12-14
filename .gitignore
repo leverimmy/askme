@@ -1,0 +1,41 @@
+# Local configuration and private keys
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Runtime data and backups
+/data/
+/backups/
+*.sqlite3
+*.sqlite3-*
+*.log
+
+# Dependencies and generated assets
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+/static/dist/
+/staticfiles/
+/askme.tar.gz
+
+# Caches and test reports
+.cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage/
+playwright-report/
+test-results/
+
+# Local editor and OS files
+.DS_Store
+.idea/
+*.swp
+*~

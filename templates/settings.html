@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}提问箱设置{% endblock %}
+{% block content %}
+  <form method="post" action="{% url 'logout' %}" class="row">
+    {% csrf_token %}
+    <h1>提问箱设置</h1>
+    <button type="submit">退出登录</button>
+  </form>
+  <form method="post" class="card account" enctype="multipart/form-data">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="row photo">
+      <img class="avatar" src="{{ avatar_url }}" alt="">
+      <div>
+        <label for="id_photo">更换头像</label>
+        <input type="file" id="id_photo" name="photo" accept="image/png,image/jpeg,image/webp">
+        <small>JPG、PNG 或 WebP，最大 2 MB</small>
+        {{ form.photo.errors }}
+        {% if profile.avatar %}<label>{{ form.remove_photo }} 恢复默认头像</label>{% endif %}
+      </div>
+    </div>
+    <div>{{ form.name.as_field_group }}</div>
+    <div>{{ form.bio.as_field_group }}</div>
+    <div>{{ form.prompt.as_field_group }}</div>
+    <label>{{ form.is_open }} 接收新提问</label>
+    <div class="row">
+      <button type="submit" class="primary">保存设置</button>
+      <a href="{% url 'inbox' %}">取消</a>
+    </div>
+  </form>
+{% endblock %}

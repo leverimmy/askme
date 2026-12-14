@@ -1,0 +1,31 @@
+<form class="card editor" method="post" data-editor>
+  {% csrf_token %}
+  <div class="row">
+    <h1><label for="{{ field.id_for_label }}">{{ label }}</label></h1>
+    <button type="button" data-preview-toggle aria-controls="preview" aria-pressed="false" hidden>显示预览</button>
+  </div>
+  <div class="panes">
+    <textarea id="{{ field.id_for_label }}" name="{{ field.html_name }}" rows="5"
+              maxlength="{{ field.field.max_length }}" required placeholder="{{ placeholder }}"
+              aria-describedby="editor-help">{{ field.value|default_if_none:"" }}</textarea>
+    <div id="preview" class="markdown" aria-label="渲染预览" hidden></div>
+  </div>
+  {{ field.errors }}{{ form.non_field_errors }}
+  <div class="row">
+    <button type="button" id="editor-help"><span>Markdown 和 LaTeX </span>语法帮助</button>
+    <small class="counter"><span data-count>0</span> / {{ field.field.max_length }}</small>
+    <button class="primary" type="submit">{{ submit }}</button>
+  </div>
+</form>
+
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Markdown 和 LaTeX</h2>
+  <p>点击「显示预览」查看排版。预览在本机完成。</p>
+  <dl>
+    <dt>加粗</dt><dd>**重要内容**</dd>
+    <dt>链接</dt><dd>[文字](https://example.com)</dd>
+    <dt>行内公式</dt><dd>$E = mc^2$</dd>
+    <dt>独立公式</dt><dd>$$\sum_{i=1}^n i$$</dd>
+  </dl>
+  <form method="dialog"><button class="primary">关闭</button></form>
+</dialog>

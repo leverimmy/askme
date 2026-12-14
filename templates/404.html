@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+
+{% block title %}找不到页面{% endblock %}
+{% block sidebar %}{% endblock %}
+{% block content %}
+  <section class="empty">
+    <h1>找不到这个页面</h1>
+    <a href="{% url 'home' %}">返回提问箱</a>
+  </section>
+{% endblock %}

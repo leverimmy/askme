@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block title %}收件箱{% endblock %}
+{% block content %}
+  <h1>收件箱</h1>
+  <p class="note">待回答的问题也对访客公开。隐藏后，只有你可以在这里查看。</p>
+  {% include "parts/feed.html" %}
+{% endblock %}

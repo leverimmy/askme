@@ -1,0 +1,19 @@
+services:
+  web:
+    build:
+      context: .
+      args:
+        IMAGE_REGISTRY: ${IMAGE_REGISTRY:-docker.io}
+    restart: unless-stopped
+    env_file: config/.env
+    environment:
+      DJANGO_ENV: production
+      DOMAIN: ${DOMAIN:?请先初始化 config/.env}
+      WEB_PORT: ${WEB_PORT:?请配置 WEB_PORT}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:${WEB_PORT}"
+    volumes:
+      - questions:/app/data
+
+volumes:
+  questions:
