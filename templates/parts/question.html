@@ -26,7 +26,9 @@
         <form method="post" class="moderation">
           {% csrf_token %}
           {% if question.hidden %}
-            <button formaction="{% url 'moderate' question.pk 'restore' %}">恢复公开</button>
+            <button formaction="{% url 'moderate' question.pk 'restore' %}">
+              {% if question.answered_at %}恢复公开{% else %}移回待回答{% endif %}
+            </button>
           {% else %}
             <a href="{% url 'answer' question.pk %}">{% if question.answered_at %}编辑回答{% else %}回答{% endif %}</a>
             <button formaction="{% url 'moderate' question.pk 'hide' %}">隐藏</button>

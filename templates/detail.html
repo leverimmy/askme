@@ -2,7 +2,11 @@
 
 {% block title %}匿名提问 · {{ profile.name }}{% endblock %}
 {% block content %}
-  <a class="back" href="{% url 'home' %}">← 返回提问箱</a>
+  {% if question.answered_at %}
+    <a class="back" href="{% url 'home' %}">← 返回提问箱</a>
+  {% else %}
+    <a class="back" href="{% url 'inbox' %}">← 返回收件箱</a>
+  {% endif %}
   {% include "parts/question.html" with single=True %}
   {% if profile.is_open %}
     <a href="{% url 'new' %}">我也要提问 →</a>

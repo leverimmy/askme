@@ -22,14 +22,18 @@ class Profile(models.Model):
 
 
 class QuestionQuerySet(models.QuerySet):
-    def visible(self):
+    def active(self):
         return self.filter(hidden=False)
 
-    def answered(self):
-        return self.filter(answered_at__isnull=False).order_by("-answered_at", "-created_at")
+    def published(self):
+        return (
+            self.active()
+            .filter(answered_at__isnull=False)
+            .order_by("-answered_at", "-created_at")
+        )
 
     def pending(self):
-        return self.filter(answered_at__isnull=True)
+        return self.active().filter(answered_at__isnull=True)
 
 
 class Question(models.Model):

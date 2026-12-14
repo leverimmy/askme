@@ -2,7 +2,7 @@
 
 {% block title %}匿名提问 · {{ profile.name }}{% endblock %}
 {% block content %}
-  <a class="back" href="{% url 'home' %}{% querystring %}">← 返回</a>
+  <a class="back" href="{% url 'home' %}{% querystring params %}">← 返回</a>
   {% if profile.is_open %}
     {% include "parts/editor.html" with field=form.body label="匿名提问" placeholder=profile.prompt submit="匿名发送" %}
   {% else %}

@@ -7,12 +7,11 @@ from django.contrib.auth.views import LoginView
 from django.db import transaction
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from .feed import get_feed
+from .feed import feed_params, get_feed
 from .forms import AnswerForm, AskForm, OwnerLoginForm, ProfileForm
 from .limits import rate_limited
 from .models import Profile, Question
@@ -24,17 +23,19 @@ def home(request):
 
 
 @transaction.atomic
-def submit_question(form):
+def submit_question(form) -> bool:
     # Check openness and duplicates in the same transaction as the insert.
     if not Profile.load().is_open:
         form.add_error(None, "提问箱暂时关闭了。")
-        return None
+        return False
     recent = timezone.now() - timedelta(minutes=2)
-    duplicates = Question.objects.visible().filter(body=form.cleaned_data["body"])
-    if duplicates.filter(created_at__gte=recent).exists():
-        form.add_error("body", "刚刚已经收到这个问题了，请勿重复发送。")
-        return None
-    return form.save()
+    duplicates = Question.objects.active().filter(
+        body=form.cleaned_data["body"], created_at__gte=recent
+    )
+    # A different response for duplicates would reveal the existence of a private question.
+    if not duplicates.exists():
+        form.save()
+    return True
 
 
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -45,16 +46,24 @@ def new_question(request):
         if rate_limited(request, "ask", settings.ASK_LIMIT):
             form.add_error(None, "提问太频繁了，请在 10 分钟后再试。")
             status = 429
-        elif form.is_valid() and (question := submit_question(form)):
-            messages.success(request, "已匿名发送，问题已公开。")
-            return redirect(question)
+        elif form.is_valid() and submit_question(form):
+            messages.success(request, "已匿名发送，箱主回答后才会公开。")
+            return redirect("home")
 
-    return render(request, "new.html", {"form": form}, status=status)
+    return render(
+        request, "new.html", {"form": form, "params": feed_params(request)}, status=status
+    )
 
 
+@never_cache
 @require_safe
 def detail(request, pk):
-    question = get_object_or_404(Question.objects.visible(), pk=pk)
+    questions = (
+        Question.objects.active()
+        if request.user.is_authenticated
+        else Question.objects.published()
+    )
+    question = get_object_or_404(questions, pk=pk)
     return render(request, "detail.html", {"question": question})
 
 
@@ -87,9 +96,10 @@ def inbox(request):
 
 
 @login_required
+@never_cache
 @require_http_methods(["GET", "POST"])
 def answer(request, pk):
-    question = get_object_or_404(Question.objects.visible(), pk=pk)
+    question = get_object_or_404(Question.objects.active(), pk=pk)
     form = AnswerForm(
         request.POST if request.method == "POST" else None,
         initial={"answer": question.answer},
@@ -105,21 +115,24 @@ def answer(request, pk):
 @require_POST
 def moderate(request, pk, action):
     question = get_object_or_404(Question, pk=pk)
+    destination = "inbox-answered" if question.answered_at else "inbox"
+    if question.hidden:
+        destination = "inbox-hidden"
     if action == "delete":
         question.delete()
         messages.success(request, "问题已永久删除。")
     elif action in ("hide", "restore"):
         question.hidden = action == "hide"
         question.save(update_fields=["hidden"])
-        messages.success(
-            request, "已隐藏，访客无法查看。" if question.hidden else "问题已恢复公开。"
-        )
+        if question.hidden:
+            messages.success(request, "问题已隐藏。")
+        elif question.answered_at:
+            messages.success(request, "问题已恢复公开。")
+        else:
+            messages.success(request, "问题已移回待回答。")
     else:
         raise Http404
-    tab = "answered" if question.answered_at else "pending"
-    if action == "restore":
-        tab = "hidden"
-    return redirect(f"{reverse('inbox')}?tab={tab}")
+    return redirect(destination)
 
 
 @login_required

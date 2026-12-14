@@ -60,16 +60,50 @@ class OwnerTests(TestCase):
     def moderate(self, action):
         return self.client.post(reverse("moderate", args=[self.item.pk, action]))
 
-    def test_inbox_still_starts_with_pending_questions(self):
+    def test_only_the_owner_can_read_pending_questions_in_the_inbox_and_detail(self):
         inbox = self.client.get("/inbox/")
-        self.assertEqual(inbox.context["current"], "pending")
+        self.assertEqual(inbox.context["current"], "inbox")
         self.assertContains(inbox, self.item.body)
         self.assertNotContains(inbox, 'href="/new"')
+        self.assertNotContains(self.client.get("/"), self.item.body)
+        detail = self.client.get(self.item.get_absolute_url())
+        self.assertContains(detail, self.item.body)
+        self.assertIn("no-store", detail.headers["Cache-Control"])
+        self.assertEqual(self.visitor.get(self.item.get_absolute_url()).status_code, 404)
+
+    def test_inbox_routes_preserve_search_but_reset_pagination(self):
+        answered = Question.objects.create(body="another")
+        answered.publish("test reply")
+        hidden = Question.objects.create(body="test hidden", hidden=True)
+        Question.objects.create(body="unrelated")
+        for path, item in [
+            ("/inbox/", self.item),
+            ("/inbox/answered/", answered),
+            ("/inbox/hidden/", hidden),
+        ]:
+            response = self.client.get(path, {"q": "test", "page": 2})
+            self.assertEqual(list(response.context["page"]), [item])
+            self.assertEqual([tab["count"] for tab in response.context["tabs"]], [1, 1, 1])
+            self.assertContains(response, 'href="/inbox/?q=test"')
+            self.assertContains(response, 'href="/inbox/answered/?q=test"')
+            self.assertContains(response, 'href="/inbox/hidden/?q=test"')
+            self.assertContains(response, f'href="{path}">清空搜索')
+
+    def test_restoring_unanswered_question_keeps_it_private(self):
+        self.assertRedirects(self.moderate("hide"), "/inbox/")
+        self.assertContains(self.client.get("/inbox/hidden/"), "移回待回答")
+        self.assertRedirects(self.moderate("restore"), "/inbox/hidden/")
+        self.assertContains(self.client.get("/inbox/"), self.item.body)
+        self.assertNotContains(self.visitor.get("/"), self.item.body)
+        self.assertEqual(self.visitor.get(self.item.get_absolute_url()).status_code, 404)
 
     def test_answer_and_edit_keep_permalink_and_publication_time(self):
         url = reverse("answer", args=[self.item.pk])
-        self.assertContains(self.client.get(url), self.item.body)
+        editor = self.client.get(url)
+        self.assertContains(editor, self.item.body)
+        self.assertIn("no-store", editor.headers["Cache-Control"])
         self.assertContains(self.client.post(url, {"answer": " "}), "必填")
+        self.assertEqual(self.visitor.get(self.item.get_absolute_url()).status_code, 404)
         self.item.refresh_from_db()
         self.assertIsNone(self.item.answered_at)
         self.assertRedirects(
@@ -79,7 +113,8 @@ class OwnerTests(TestCase):
         published = self.item.answered_at
         self.assertIsNotNone(published)
         self.assertContains(self.visitor.get("/"), "**yes**")
-        self.assertNotContains(self.visitor.get("/?tab=pending"), self.item.body)
+        self.assertNotContains(self.client.get("/inbox/"), self.item.body)
+        self.assertContains(self.client.get("/inbox/answered/"), self.item.body)
         self.assertContains(self.client.get(url), "**yes**")
         self.client.post(url, {"answer": "edited"})
         self.item.refresh_from_db()
@@ -88,13 +123,13 @@ class OwnerTests(TestCase):
 
     def test_hide_restore_and_delete(self):
         self.item.publish("reply")
-        self.moderate("hide")
-        self.assertContains(self.client.get("/inbox/?tab=hidden"), self.item.body)
+        self.assertRedirects(self.moderate("hide"), "/inbox/answered/")
+        self.assertContains(self.client.get("/inbox/hidden/"), self.item.body)
         self.assertEqual(self.visitor.get(self.item.get_absolute_url()).status_code, 404)
         self.assertEqual(
             self.client.get(reverse("answer", args=[self.item.pk])).status_code, 404
         )
-        self.moderate("restore")
+        self.assertRedirects(self.moderate("restore"), "/inbox/hidden/")
         self.assertContains(self.visitor.get(self.item.get_absolute_url()), "reply")
         self.moderate("delete")
         self.assertFalse(Question.objects.exists())

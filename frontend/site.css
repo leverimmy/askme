@@ -350,6 +350,9 @@ dialog dd {
   justify-content: space-between;
   margin-bottom: 16px;
 }
+.feed-actions:only-child {
+  margin-left: auto;
+}
 .tabs {
   gap: 20px;
 }

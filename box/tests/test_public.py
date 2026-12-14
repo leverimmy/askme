@@ -28,62 +28,68 @@ class PublicBoxTests(TestCase):
         self.assertContains(editor, 'href="/">← 返回')
         self.assertNotContains(editor, 'id="feed"')
 
-    def test_anonymous_question_is_public_before_answer(self):
+    def test_submission_confirms_without_exposing_the_pending_question(self):
         response = self.client.post("/new", {"body": "  怎么求导？  ", "answer": "forged"})
         question = Question.objects.get()
-        self.assertRedirects(response, question.get_absolute_url())
+        self.assertRedirects(response, "/", fetch_redirect_response=False)
         self.assertEqual(question.body, "怎么求导？")
         self.assertFalse(question.answer)
         self.assertIsNone(question.answered_at)
-        visitor = Client()
-        self.assertContains(visitor.get("/"), question.body)
-        self.assertContains(visitor.get("/?tab=pending"), question.body)
-        self.assertNotContains(visitor.get("/?tab=answered"), question.body)
-        detail = visitor.get(question.get_absolute_url())
-        self.assertContains(detail, question.body)
-        self.assertContains(detail, 'href="/new"')
+        home = self.client.get("/")
+        self.assertContains(home, "已匿名发送，箱主回答后才会公开。")
+        self.assertNotContains(home, question.body)
+        self.assertNotContains(home, str(question.pk))
+        for visitor in (self.client, Client()):
+            self.assertEqual(visitor.get(question.get_absolute_url()).status_code, 404)
+            self.assertEqual(visitor.head(question.get_absolute_url()).status_code, 404)
+            self.assertNotContains(visitor.get("/?q=求导"), question.body)
 
     def test_hidden_questions_are_excluded_from_lists_search_and_permalinks(self):
         hidden = Question.objects.create(body="hidden text", hidden=True)
         published = Question.objects.create(body="hidden answer", hidden=True)
         published.publish("secret reply")
-        for path in ["/", "/?tab=all", "/?tab=pending", "/?tab=hidden", "/?q=hidden"]:
+        for path in ["/", "/?q=hidden", "/?q=secret"]:
             response = self.client.get(path)
-            self.assertFalse(response.context["page"].object_list.exists())
-            self.assertEqual([tab["count"] for tab in response.context["tabs"]], [0, 0, 0])
+            self.assertEqual(response.context["page"].paginator.count, 0)
+            self.assertNotContains(response, 'class="tabs"')
         for item in (hidden, published):
             self.assertEqual(self.client.get(item.get_absolute_url()).status_code, 404)
 
-    def test_all_is_newest_first_and_answered_uses_publication_order(self):
+    def test_home_only_searches_and_lists_published_answers_in_publication_order(self):
         first = Question.objects.create(body="older")
         second = Question.objects.create(body="newer")
-        pending = Question.objects.create(body="Euler question")
+        Question.objects.create(body="Euler question")
         second.publish("A")
         first.publish("Euler")
-        for path in ["/", "/?tab=all", "/?tab=unknown"]:
-            context = self.client.get(path).context
-            self.assertEqual(context["current"], "all")
-            self.assertEqual(list(context["page"]), [pending, second, first])
-            self.assertEqual([tab["count"] for tab in context["tabs"]], [3, 2, 1])
-        answered = self.client.get("/?tab=answered")
-        self.assertEqual(list(answered.context["page"]), [first, second])
-        self.assertEqual(list(self.client.get("/?q=euler").context["page"]), [pending, first])
+        home = self.client.get("/")
+        self.assertEqual(list(home.context["page"]), [first, second])
+        self.assertNotContains(home, 'class="tabs"')
+        self.assertNotContains(home, 'name="tab"')
+        self.assertEqual(list(self.client.get("/?q=euler").context["page"]), [first])
+        self.assertEqual(list(self.client.get("/?q=newer").context["page"]), [second])
+        self.assertContains(self.client.get(first.get_absolute_url()), 'href="/new"')
 
-    def test_pagination_preserves_search_and_tab(self):
-        Question.objects.bulk_create([Question(body=f"ask {i}") for i in range(12)])
-        response = self.client.get("/?tab=pending&q=ask&page=2")
+    def test_pagination_and_editor_links_only_preserve_search_and_page(self):
+        Question.objects.bulk_create(
+            [
+                Question(body=f"ask {i}", answer="ok", answered_at=timezone.now())
+                for i in range(12)
+            ]
+        )
+        Question.objects.create(body="ask privately")
+        response = self.client.get("/?q=ask&page=2&extra=ignored")
         self.assertEqual(len(response.context["page"]), 2)
-        self.assertContains(response, "tab=pending&amp;q=ask&amp;page=1")
-        query = "?tab=pending&amp;q=ask&amp;page=2"
-        self.assertContains(response, f'href="/new{query}"')
-        editor = self.client.get("/new?tab=pending&q=ask&page=2")
-        self.assertContains(editor, f'href="/{query}">← 返回')
+        self.assertContains(response, 'href="?q=ask&amp;page=1"')
+        self.assertContains(response, 'href="/new?q=ask&amp;page=2"')
+        editor = self.client.get("/new?q=ask&page=2&extra=ignored")
+        self.assertContains(editor, 'href="/?q=ask&amp;page=2">← 返回')
 
     def test_disabled_box_does_not_accept_direct_posts(self):
         profile = Profile.load()
         profile.is_open = False
         profile.save()
         item = Question.objects.create(body="已有问题")
+        item.publish("已有回答")
         self.assertContains(self.client.get("/"), item.body)
         for path in ["/", item.get_absolute_url(), "/new"]:
             response = self.client.get(path)
@@ -96,13 +102,15 @@ class PublicBoxTests(TestCase):
         for body in ["  ", "a" * 5001]:
             self.assertEqual(self.client.post("/new", {"body": body}).status_code, 200)
         self.assertFalse(Question.objects.exists())
-        self.client.post("/new", {"body": "hello"})
-        repeated = self.client.post("/new", {"body": "hello "})
-        self.assertContains(repeated, "请勿重复发送")
+        for visitor in (self.client, Client()):
+            response = visitor.post("/new", {"body": "hello "}, follow=True)
+            self.assertRedirects(response, "/")
+            self.assertContains(response, "已匿名发送，箱主回答后才会公开。")
         self.assertEqual(Question.objects.count(), 1)
 
     def test_markdown_escaped_before_browser_render(self):
         item = Question.objects.create(body="<script>alert(1)</script>")
+        item.publish("ok")
         response = self.client.get(item.get_absolute_url())
         self.assertContains(response, "&lt;script&gt;")
         self.assertNotContains(response, item.body)
@@ -116,7 +124,13 @@ class PublicBoxTests(TestCase):
         item = Question.objects.create(body="one")
         for url in ["/register/", "/signup/", "/admin/", "/accounts/signup/"]:
             self.assertEqual(self.client.get(url).status_code, 404)
-        for url in ["/inbox/", "/settings/", reverse("answer", args=[item.pk])]:
+        for url in [
+            "/inbox/",
+            "/inbox/answered/",
+            "/inbox/hidden/",
+            "/settings/",
+            reverse("answer", args=[item.pk]),
+        ]:
             self.assertRedirects(self.client.get(url), f"/login/?next={url}")
         for action in ["delete", "hide", "restore", "answer"]:
             url = f"/inbox/{item.pk}/{action}/"

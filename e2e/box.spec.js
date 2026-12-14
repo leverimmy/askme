@@ -15,23 +15,21 @@ test("the homepage shows the owner and links to login", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".site-title")).toHaveText("Clever_Jimmy 的提问箱");
   await expect(page.locator(".hero h2")).toHaveText("Clever_Jimmy");
-  await expect(page.locator(".tabs [aria-current]")).toContainText("全部");
+  await expect(page.locator(".tabs")).toHaveCount(0);
   await expect(page.locator(".editor")).toHaveCount(0);
   await page.getByRole("link", { name: "登录", exact: true }).click();
   await expect(page).toHaveURL(/\/login\/$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("登录");
 });
 
-test("the plus opens the editor and back restores the filtered list", async ({ page }) => {
+test("the plus opens the editor and back restores the search", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: /待回答/ }).click();
-  await expect(page).toHaveURL(/tab=pending/);
   const search = page.getByRole("searchbox");
   const ask = page.getByRole("link", { name: "匿名提问" });
   await search.fill("C++ 与数学");
   await search.press("Enter");
   await expect(page).toHaveURL(/q=/);
-  const filters = new URL(page.url()).searchParams.toString();
+  const filters = new URLSearchParams({ q: "C++ 与数学" }).toString();
   await expect(ask).toHaveText("+");
   await ask.click();
   await expect(page).toHaveURL(/\/new\?/);
@@ -42,7 +40,9 @@ test("the plus opens the editor and back restores the filtered list", async ({ p
     (url) => url.pathname === "/" && url.searchParams.toString() === filters,
   );
   await expect(search).toHaveValue("C++ 与数学");
-  await expect(page.locator(".tabs [aria-current]")).toContainText("待回答");
+  await page.getByRole("link", { name: "清空搜索" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(search).toHaveValue("");
 });
 
 test("the editor remembers the preview setting without posting drafts", async ({ page }) => {
@@ -90,7 +90,7 @@ test("mobile preview stacks below the source and scrolls long math and code", as
 }) => {
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto("/?tab=all&q=数学");
+    await page.goto("/?q=数学");
     const ask = page.getByRole("link", { name: "匿名提问" });
     const button = await ask.boundingBox();
     const search = await page.getByRole("searchbox").boundingBox();
@@ -117,7 +117,7 @@ test("mobile preview stacks below the source and scrolls long math and code", as
   }
 });
 
-test("a visitor can follow a pending question through the full owner workflow", async ({
+test("only the owner sees a question until the answer is published", async ({
   page,
   browser,
 }) => {
@@ -126,22 +126,26 @@ test("a visitor can follow a pending question through the full owner workflow", 
   await expect(page).toHaveURL(/\/new$/);
   await page.locator("textarea").fill(source);
   await page.getByRole("button", { name: "匿名发送" }).click();
-  await expect(page).toHaveURL(/\/q\//);
-  const permalink = page.url();
-  await expect(page.locator(".question .katex")).toHaveCount(2);
-  await expect(page.locator(".moderation")).toHaveCount(0);
-  await expect(page.getByRole("link", { name: /我也要提问/ })).toHaveAttribute("href", "/new");
+  await expect(page).toHaveURL("/");
+  await expect(page.getByRole("status")).toContainText("箱主回答后才会公开");
+  await expect(page.locator(".question")).toHaveCount(0);
+  await page.getByRole("searchbox").fill("欧拉");
+  await page.getByRole("searchbox").press("Enter");
+  await expect(page.locator(".empty")).toHaveText("没有找到相关问题");
+
   const owner = await browser.newPage();
   await owner.goto("/login/");
   await owner.locator("#id_username").fill("test-owner");
   await owner.locator("#id_password").fill(process.env.E2E_PASSWORD);
   await owner.getByRole("button", { name: "登录" }).click();
-  await expect(owner).toHaveURL(/\/inbox\//);
-  await page.getByRole("link", { name: /返回提问箱/ }).click();
-  await expect(page.locator(".tabs [aria-current]")).toContainText("全部");
-  await expect(page.locator(".question strong")).toHaveText("欧拉公式");
-  await page.getByRole("link", { name: /待回答/ }).click();
-  await expect(page.locator(".question strong")).toHaveText("欧拉公式");
+  await expect(owner).toHaveURL(/\/inbox\/$/);
+  await expect(owner.locator(".tabs a")).toHaveText(["待回答 1", "已回答 0", "已隐藏 0"]);
+  await expect(owner.locator(".question strong")).toHaveText("欧拉公式");
+  await owner.getByRole("link", { name: /详情/ }).click();
+  const permalink = owner.url();
+  await expect(owner.locator(".question .katex")).toHaveCount(2);
+  expect((await page.request.get(permalink)).status()).toBe(404);
+  await owner.getByRole("link", { name: "← 返回收件箱" }).click();
   await owner.getByRole("link", { name: "回答", exact: true }).click();
   await owner.locator("textarea").fill("已测试成功。我还能写 $\\LaTeX$ 呢。");
   await owner.getByRole("button", { name: "显示预览" }).click();
@@ -149,20 +153,23 @@ test("a visitor can follow a pending question through the full owner workflow", 
   await owner.getByRole("button", { name: "发布回答" }).click();
   await expect(owner).toHaveURL(permalink);
   await expectInlineMathToFit(owner.locator(".reply .markdown"));
-  await page.getByRole("link", { name: /已回答/ }).click();
+  await page.reload();
   await expectInlineMathToFit(page.locator(".reply .markdown"));
-  await page.getByRole("searchbox").fill("欧拉");
-  await page.getByRole("searchbox").press("Enter");
-  await expect(page).toHaveURL(/q=/);
-  await expect(page.locator(".reply .katex")).toBeVisible();
+  await page.getByRole("link", { name: /详情/ }).click();
+  await expect(page).toHaveURL(permalink);
+  await expect(page.locator(".question strong")).toHaveText("欧拉公式");
+  await expect(page.locator(".moderation")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /我也要提问/ })).toHaveAttribute("href", "/new");
+
   await owner.getByRole("link", { name: "编辑回答" }).click();
   await owner.locator("textarea").fill("编辑后的回答");
   await owner.getByRole("button", { name: "发布回答" }).click();
   await expect(owner.locator(".reply")).toContainText("编辑后的回答");
   await owner.getByRole("button", { name: "隐藏", exact: true }).click();
-  await expect(owner).toHaveURL(/tab=answered/);
+  await expect(owner).toHaveURL(/\/inbox\/answered\/$/);
   expect((await page.request.get(permalink)).status()).toBe(404);
   await owner.getByRole("link", { name: /已隐藏/ }).click();
+  await expect(owner).toHaveURL(/\/inbox\/hidden\/$/);
   await owner.getByRole("button", { name: "恢复公开" }).click();
   await expect(owner.locator(".question")).toHaveCount(0);
   await page.goto(permalink);

@@ -1,22 +1,23 @@
 <section id="feed" aria-label="问题列表" hx-boost="true" hx-target="#feed" hx-select="#feed" hx-swap="outerHTML show:none">
   <div class="feed-header">
-    <nav class="tabs" aria-label="按状态筛选">
-      {% for tab in tabs %}
-        <a href="{% querystring tab=tab.key page=None %}" {% if tab.key == current %}aria-current="page"{% endif %}>
-          {{ tab.label }} <span class="badge">{{ tab.count }}</span>
-        </a>
-      {% endfor %}
-    </nav>
+    {% if tabs %}
+      <nav class="tabs" aria-label="按状态筛选">
+        {% for tab in tabs %}
+          <a href="{{ tab.url }}" {% if tab.active %}aria-current="page"{% endif %}>
+            {{ tab.label }} <span class="badge">{{ tab.count }}</span>
+          </a>
+        {% endfor %}
+      </nav>
+    {% endif %}
     <div class="feed-actions">
       {% if can_ask %}
-        <a class="ask-link" href="{% url 'new' %}{% querystring %}" hx-boost="false"
+        <a class="ask-link" href="{% url 'new' %}{% querystring params %}" hx-boost="false"
            aria-label="匿名提问" title="匿名提问">+</a>
       {% endif %}
-      <form class="search" method="get" role="search">
-        <input type="hidden" name="tab" value="{{ current }}">
-        <input type="search" name="q" value="{{ search }}" placeholder="输入关键词…" aria-label="搜索问题" maxlength="100">
+      <form class="search" method="get" action="{{ request.path }}" role="search">
+        <input type="search" name="q" value="{{ params.q }}" placeholder="输入关键词…" aria-label="搜索问题" maxlength="100">
         <button type="submit" class="primary">搜索</button>
-        {% if search %}<a href="?tab={{ current }}">清空搜索</a>{% endif %}
+        {% if params.q %}<a href="{{ request.path }}">清空搜索</a>{% endif %}
       </form>
     </div>
   </div>
@@ -26,22 +27,21 @@
       {% include "parts/question.html" %}
     {% empty %}
       <p class="empty">
-        {% if search %}没有找到相关问题
-        {% elif current == "all" %}还没有公开的问题
-        {% elif current == "hidden" %}没有隐藏的问题
-        {% elif current == "answered" %}还没有公开的回答
-        {% else %}暂时没有待回答的问题{% endif %}
+        {% if params.q %}没有找到相关问题
+        {% elif current == "inbox-hidden" %}没有隐藏的问题
+        {% elif current == "inbox" %}暂时没有待回答的问题
+        {% else %}还没有公开的回答{% endif %}
       </p>
     {% endfor %}
   </div>
   {% if page.has_other_pages %}
     <nav class="pagination" aria-label="分页" hx-swap="outerHTML show:#feed:top">
       {% if page.has_previous %}
-        <a href="{% querystring page=page.previous_page_number %}">← 上一页</a>
+        <a href="{% querystring params page=page.previous_page_number %}">← 上一页</a>
       {% endif %}
       <span>{{ page.number }} / {{ page.paginator.num_pages }}</span>
       {% if page.has_next %}
-        <a href="{% querystring page=page.next_page_number %}">下一页 →</a>
+        <a href="{% querystring params page=page.next_page_number %}">下一页 →</a>
       {% endif %}
     </nav>
   {% endif %}

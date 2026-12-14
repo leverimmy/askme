@@ -1,41 +1,51 @@
 from django.core.paginator import Paginator
 from django.db.models import Q
+from django.http import QueryDict
+from django.urls import reverse
 
 from .models import Question
 
 PAGE_SIZE = 10
 
 
+def feed_params(request):
+    """Carry only the search and page between the list and the editor."""
+    params = QueryDict(mutable=True)
+    if search := request.GET.get("q", "").strip()[:100]:
+        params["q"] = search
+    if page := request.GET.get("page"):
+        params["page"] = page
+    return params
+
+
 def get_feed(request, *, inbox=False):
-    """Only include hidden questions in the authenticated inbox."""
-    search = request.GET.get("q", "").strip()[:100]
+    params = feed_params(request)
     items = Question.objects.all()
-    if search:
+    if search := params.get("q"):
         items = items.filter(Q(body__icontains=search) | Q(answer__icontains=search))
 
-    visible = items.visible()
-    answered = ("已回答", Paginator(visible.answered(), PAGE_SIZE))
-    pending = ("待回答", Paginator(visible.pending(), PAGE_SIZE))
-    if inbox:
-        hidden = ("已隐藏", Paginator(items.filter(hidden=True), PAGE_SIZE))
-        groups = {"pending": pending, "answered": answered, "hidden": hidden}
-    else:
-        groups = {
-            "all": ("全部", Paginator(visible, PAGE_SIZE)),
-            "answered": answered,
-            "pending": pending,
-        }
+    published = Paginator(items.published(), PAGE_SIZE)
+    if not inbox:
+        return {"params": params, "page": published.get_page(params.get("page"))}
 
-    current = request.GET.get("tab")
-    if current not in groups:
-        current = next(iter(groups))
+    groups = {
+        "inbox": ("待回答", Paginator(items.pending(), PAGE_SIZE)),
+        "inbox-answered": ("已回答", published),
+        "inbox-hidden": ("已隐藏", Paginator(items.filter(hidden=True), PAGE_SIZE)),
+    }
+    current = request.resolver_match.url_name
     _, paginator = groups[current]
     return {
         "tabs": [
-            {"key": key, "label": label, "count": pages.count}
-            for key, (label, pages) in groups.items()
+            {
+                "url": reverse(route, query={"q": search} if search else None),
+                "active": route == current,
+                "label": label,
+                "count": pages.count,
+            }
+            for route, (label, pages) in groups.items()
         ],
         "current": current,
-        "search": search,
-        "page": paginator.get_page(request.GET.get("page")),
+        "params": params,
+        "page": paginator.get_page(params.get("page")),
     }
