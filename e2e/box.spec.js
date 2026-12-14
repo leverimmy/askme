@@ -2,6 +2,15 @@ import { expect, test } from "@playwright/test";
 
 const source = "**欧拉公式**\n\n令 $x=\\pi$，那么\n\n$$e^{i\\pi}+1=0$$";
 
+async function expectInlineMathToFit(markdown) {
+  await expect(markdown.locator(".katex")).toBeVisible();
+  const overflow = await markdown.evaluate(async (element) => {
+    await document.fonts.ready;
+    return element.scrollHeight - element.clientHeight;
+  });
+  expect(overflow).toBe(0);
+}
+
 test("the homepage shows the owner and links to login", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator(".site-title")).toHaveText("Clever_Jimmy 的提问箱");
@@ -76,7 +85,7 @@ test("opening syntax help and sharing the homepage keep the draft local", async 
   await expect(page.locator("textarea")).toHaveValue(source);
 });
 
-test("mobile preview stacks below the Markdown and keeps long math contained", async ({
+test("mobile preview stacks below the source and scrolls long math and code", async ({
   page,
 }) => {
   for (const width of [320, 390]) {
@@ -90,9 +99,17 @@ test("mobile preview stacks below the Markdown and keeps long math contained", a
     expect(await page.evaluate(() => document.body.scrollWidth)).toBe(width);
     await ask.click();
     const editor = page.locator("textarea");
-    await editor.fill("$$" + "x+".repeat(150) + "1$$");
+    const formula = "$$" + "x+".repeat(150) + "1$$";
+    const code = "a".repeat(120) + "\nline".repeat(20);
+    await editor.fill(formula + "\n\n~~~\n" + code + "\n~~~");
     if (width === 320) await page.getByRole("button", { name: "显示预览" }).click();
-    await expect(page.locator(".katex-display")).toBeVisible();
+    for (const block of [page.locator(".katex-display"), page.locator("#preview pre")]) {
+      await expect(block).toBeVisible();
+      expect(await block.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+    }
+    expect(
+      await page.locator("#preview").evaluate((el) => el.scrollHeight > el.clientHeight),
+    ).toBe(true);
     const top = await editor.boundingBox();
     const bottom = await page.locator("#preview").boundingBox();
     expect(bottom.y).toBeGreaterThanOrEqual(top.y + top.height);
@@ -126,13 +143,14 @@ test("a visitor can follow a pending question through the full owner workflow", 
   await page.getByRole("link", { name: /待回答/ }).click();
   await expect(page.locator(".question strong")).toHaveText("欧拉公式");
   await owner.getByRole("link", { name: "回答", exact: true }).click();
-  await owner.locator("textarea").fill("是的，$x=\\pi$。");
+  await owner.locator("textarea").fill("已测试成功。我还能写 $\\LaTeX$ 呢。");
   await owner.getByRole("button", { name: "显示预览" }).click();
   await expect(owner.locator("#preview .katex")).toBeVisible();
   await owner.getByRole("button", { name: "发布回答" }).click();
   await expect(owner).toHaveURL(permalink);
+  await expectInlineMathToFit(owner.locator(".reply .markdown"));
   await page.getByRole("link", { name: /已回答/ }).click();
-  await expect(page.locator(".reply .katex")).toBeVisible();
+  await expectInlineMathToFit(page.locator(".reply .markdown"));
   await page.getByRole("searchbox").fill("欧拉");
   await page.getByRole("searchbox").press("Enter");
   await expect(page).toHaveURL(/q=/);
